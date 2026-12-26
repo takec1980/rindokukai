@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="輪読会">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>ひとり輪読会</title>
+<style>
+:root{color-scheme:light;--bg:#e6ebee;--surface:#fbfcfd;--ink:#1b2b38;--sub:#526472;--line:#ccd6dc;--accent:#0d5563;--on-accent:#fff;--warn:#8a3b12;--new:#0d4a57;--impact:#55294a;--iris:#e3aa35}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#13202a;--surface:#1c2d39;--ink:#e8eff3;--sub:#a5b7c3;--line:#33485650;--line:#334856;--accent:#8fd0dc;--on-accent:#0c2a32;--warn:#f0ae86}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--iris);outline-offset:2px}
+a{color:var(--accent)}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.in{max-width:640px;margin:auto;padding:0 16px}
+.bar{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:20px;margin:8px 0}
+.tabs{display:flex;gap:20px}[hidden]{display:none!important}
+.tabs button{padding:0;color:var(--sub);border-bottom:3px solid transparent}
+.tabs button[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--iris)}
+.make{padding-top:18px;padding-bottom:18px}
+.make p{margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{background:var(--accent);color:var(--on-accent);border-radius:8px;padding:8px 16px;font-weight:700}
+.btn.q{background:none;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.btn:disabled{opacity:.5}
+#status{color:var(--sub);font-size:14px}
+#status.err{color:var(--warn)}
+#feed{max-width:640px;margin:auto;padding-bottom:60px}
+.post{background:var(--surface);margin-bottom:22px;content-visibility:auto;contain-intrinsic-size:auto 560px}
+@media(min-width:660px){.post{border-radius:10px;overflow:hidden}}
+.meta{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;font-size:14px}
+.meta span{color:var(--sub);white-space:nowrap}
+.rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.rail::-webkit-scrollbar{display:none}
+.s{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:22px 20px;min-height:430px;min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.s h2{font-size:20px;line-height:1.5;margin:0 0 12px}
+.s ul{margin:0;padding-left:1.2em}.s li{margin-bottom:10px}
+.s p{margin:0 0 12px}
+.s h3{font-size:16px;margin:16px 0 4px}
+.small{font-size:14px;color:var(--sub);line-height:1.65}
+.cover{color:#fff;background:var(--new);display:flex;flex-direction:column;position:relative;overflow:hidden;border:0}
+.impact .cover{background:var(--impact)}
+.cover svg{position:absolute;right:-50px;top:-30px;width:270px}
+.cover h2{font-size:25px;line-height:1.45;position:relative;margin-top:215px}
+.cover p{position:relative;margin:0;font-size:14px;line-height:1.6}
+.foot{display:flex;align-items:center;justify-content:space-between;padding:2px 8px}
+.foot button{padding:0 10px;font-size:14px}
+.pos{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+.nav{display:flex;align-items:center}
+.empty{padding:40px 16px;color:var(--sub)}
+input{display:block;width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--sub);border-radius:6px;padding:10px;margin:10px 0}
+.make p{margin:0}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+ <div class="bar"><h1>ひとり輪読会</h1><button id="lock" hidden>ロックする</button></div>
+ <nav class="tabs" id="tabs"></nav>
+</div></header>
+<section class="in make">
+ <p id="status" role="status"></p>
+ <form id="gate" hidden>
+  <label for="pw">合言葉を入れると、この端末で記事を読めます。</label>
+  <input id="pw" type="password" autocomplete="current-password" required>
+  <button class="btn">記事を開く</button>
+ </form>
+</section>
+<main id="feed"></main>
+<script>
+const $=q=>document.querySelector(q);
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const a in p)a in e?e[a]=p[a]:e.setAttribute(a,p[a]);e.append(...k.filter(x=>x!=null));return e};
+let posts=[],tab="all",saved=new Set(JSON.parse(localStorage.getItem("rindoku-saved")||"[]"));
+const say=(m,err)=>{$("#status").textContent=m;$("#status").className=err?"err":""};
+const save=()=>localStorage.setItem("rindoku-saved",JSON.stringify([...saved]));
+const link=(u,t)=>/^https:\/\//.test(u||"")?el("a",{href:u,target:"_blank",rel:"noopener"},t):el("span",{},t);
+const list=a=>el("ul",{},...(a||[]).map(x=>el("li",{},x)));
+const eye=k=>{const d=el("div");d.innerHTML=`<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="#e3aa35"/><circle cx="100" cy="100" r="66" fill="none" stroke="#b97a1c" stroke-width="26" stroke-dasharray="2 7"/><ellipse cx="100" cy="100" rx="${k==="new"?50:13}" ry="76" fill="#14202a"/><circle cx="76" cy="62" r="11" fill="#fff"/></svg>`;return d.firstChild};
+const S=(h,...k)=>el("section",{className:"s"},el("h2",{},h),...k);
+function card(p){
+ const n=p.kind==="new",doi=p.doi?"https://doi.org/"+p.doi:p.url;
+ const slides=[
+  el("section",{className:"s cover"},eye(p.kind),el("h2",{},p.headline),el("p",{},`${p.journal}、${p.date}`),n?null:el("p",{},`被引用 ${p.citations}回(${p.made}時点、Consensus調べ)`)),
+  S("要点",list(p.points),el("p",{className:"small"},"選んだ理由:"+p.reason)),
+  S("方法と結果",el("p",{},p.methods),list(p.results)),
+  S(n?"過去の類似研究との比較":"その後の研究への影響",...(p.compare||[]).flatMap(c=>[el("h3",{},link(c.url,c.ref)),el("p",{},c.text)])),
+  S(n?"中立的な評価":"いま読むときの注意",el("h3",{},"強み"),list(p.strengths),el("h3",{},"限界"),list(p.limits),el("h3",{},"まとめ"),el("p",{},p.verdict)),
+  S("原文を読む",el("p",{lang:"en"},p.title),el("p",{},p.authors),el("p",{},`${p.journal}、${p.date}`),p.preprint?el("p",{},"査読前のプレプリントです。"):null,el("p",{},link(doi,"原文を開く")),el("p",{},link(p.url,"Consensusで見る")),el("p",{className:"small"},"要約は抄録に基づき、AIが作成しました。診療などの判断に使う前に、原文を確認してください。"))];
+ const rail=el("div",{className:"rail",tabIndex:0,role:"group","aria-label":p.headline},...slides);
+ const pos=el("span",{className:"pos"},`1 / ${slides.length}`);
+ const go=d=>rail.scrollBy({left:d*rail.clientWidth,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});
+ let raf=0;
+ rail.addEventListener("scroll",()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;pos.textContent=`${Math.round(rail.scrollLeft/rail.clientWidth)+1} / ${slides.length}`})},{passive:true});
+ const sv=el("button",{onclick(){saved.has(p.id)?saved.delete(p.id):saved.add(p.id);const on=saved.has(p.id);sv.textContent=on?"保存済み":"保存する";sv.setAttribute("aria-pressed",on);save()}},saved.has(p.id)?"保存済み":"保存する");
+ sv.setAttribute("aria-pressed",saved.has(p.id));
+ return el("article",{className:"post "+p.kind},
+  el("div",{className:"meta"},el("strong",{},(n?"注目の新着":"影響の大きい文献")+":"+p.topic),el("span",{},p.made.replaceAll("-","/"))),
+  rail,el("div",{className:"foot"},sv,el("div",{className:"nav"},el("button",{onclick:()=>go(-1),"aria-label":"前のページ"},"前へ"),pos,el("button",{onclick:()=>go(1),"aria-label":"次のページ"},"次へ"))));
+}
+function draw(){
+ $("#tabs").replaceChildren(...[["all","すべて"],["new","新着"],["impact","影響"],["saved","保存"]].map(([k,t])=>{const b=el("button",{onclick(){tab=k;draw()}},t);b.setAttribute("aria-pressed",tab===k);return b}));
+ const ps=posts.filter(p=>tab==="all"||(tab==="saved"?saved.has(p.id):p.kind===tab));
+ $("#feed").replaceChildren(...(ps.length?ps.map(card):[el("p",{className:"empty"},"まだありません。気になる回の「保存する」を押すと、ここに並びます。")]));
+}
+const un=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function open_(pw){
+ let j;
+ try{const r=await fetch("posts.enc.json",{cache:"no-cache"});if(!r.ok)throw 0;j=await r.json()}
+ catch{say("記事を読み込めませんでした。通信状態を確認して、開き直してください。",true);return false}
+ try{
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:un(j.salt),iterations:j.iter},k,{name:"AES-GCM",length:256},false,["decrypt"]);
+  posts=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:un(j.iv)},key,un(j.data))));
+ }catch{localStorage.removeItem("rindoku-key");gate(true);say("合言葉が違います。もう一度入れてください。",true);return false}
+ localStorage.setItem("rindoku-key",pw);gate(false);
+ const old=posts[0]&&Date.now()-new Date(posts[0].made)>6*864e5;
+ say(old?"6日以上更新がありません。GitHubのActionsを確認してください。":`月曜は新着、木曜は影響の大きい文献を追加します。全${posts.length}件。`,old);
+ draw();return true;
+}
+function gate(on){$("#gate").hidden=!on;$("#lock").hidden=on;$("#tabs").hidden=on;if(on)$("#feed").replaceChildren()}
+$("#gate").onsubmit=async e=>{e.preventDefault();const b=$("#gate button");b.disabled=true;say("開いています");await open_($("#pw").value);$("#pw").value="";b.disabled=false};
+$("#lock").onclick=()=>{localStorage.removeItem("rindoku-key");posts=[];gate(true);say("")};
+const kept=localStorage.getItem("rindoku-key");
+gate(!kept);if(kept)open_(kept);
+document.addEventListener("visibilitychange",()=>{const k=localStorage.getItem("rindoku-key");if(!document.hidden&&k&&Date.now()-last>36e5){last=Date.now();open_(k)}});
+let last=Date.now();
+</script>
+</body>
+</html>
