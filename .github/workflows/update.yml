@@ -1,0 +1,49 @@
+name: 輪読会を更新
+on:
+  schedule:
+    - cron: "0 21 * * 0" # 日本時間の月曜6時:注目の新着
+    - cron: "0 21 * * 3" # 日本時間の木曜6時:影響の大きい文献
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "new=注目の新着、impact=影響の大きい文献"
+        type: choice
+        options: [new, impact]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: rindokukai
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 記事を作る
+        run: node make.mjs
+        env:
+          KIND: ${{ github.event.schedule == '0 21 * * 3' && 'impact' || inputs.kind || 'new' }}
+          CONSENSUS_API_KEY: ${{ secrets.CONSENSUS_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PASSPHRASE: ${{ secrets.PASSPHRASE }}
+      - name: 保存する
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posts.enc.json
+          git commit -m "記事を追加"
+          git push
+          mkdir _site
+          cp index.html icon.png posts.enc.json _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
